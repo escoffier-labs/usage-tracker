@@ -1,6 +1,7 @@
 """Parsing for each provider's transcript format, using the files under tests/fixtures."""
 
 import json
+import os
 
 import pytest
 
@@ -171,5 +172,9 @@ def test_missing_provider_directories_are_skipped_without_noise(tmp_path):
 
 def test_scan_transcript_dir_skips_old_files(tmp_path):
     home = make_home(str(tmp_path))
+    cutoff_ms = NOW_MS + 10 * 86_400_000 - 90 * 86_400_000
+    old_mtime_seconds = (cutoff_ms - 1) / 1000
+    for path in (tmp_path / "home" / ".claude" / "projects").rglob("*.jsonl"):
+        os.utime(path, (old_mtime_seconds, old_mtime_seconds))
     source = scan_transcript_dir(f"{home}/.claude/projects", claude.FORMAT, NOW_MS + 10 * 86_400_000)
     assert source.files == []
