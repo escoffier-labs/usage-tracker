@@ -18,7 +18,7 @@ const names = [
   'applyOverride', 'parsePriceForm', 'remainingPercent', 'paceOf', 'paceRemainingPercent', 'formatResetsIn',
   'formatDuration', 'niceScale', 'curvePath', 'sourceMessages', 'isModelCostUnknown', 'cacheHitRate',
   'costPerMillionTokens', 'sortModelsByTokens', 'modelShare', 'costTypeSegments', 'formatHourShort',
-  'formatRelativeHourShort', 'buildChart', 'PROVIDER_ORDER', 'providersWithUsage',
+  'formatRelativeHourShort', 'buildChart', 'PROVIDER_ORDER', 'PROVIDERS', 'providersWithUsage',
 ];
 const context = {};
 vm.runInNewContext(`${match[1]}; ${names.map((n) => `this.${n} = ${n};`).join(' ')}`, context);
@@ -109,6 +109,10 @@ is(m.formatResetsIn(win, NOW), 'resets in 3d 12h', 'resets in');
 is(m.formatResetsIn({ usedPercent: 1, resetsAt: new Date(NOW - 1000).toISOString() }, NOW), 'resets now', 'past reset');
 is(m.paceOf({ usedPercent: 5 }, NOW), null, 'no pace without a reset time');
 is(m.remainingPercent({ usedPercent: 140 }), 0, 'clamped');
+const agyWindow = { id: 'shared-rolling', usedPercent: 0, windowDurationMins: 300 };
+is(m.PROVIDERS.antigravity.label, 'Antigravity', 'Antigravity provider label');
+is(m.remainingPercent(agyWindow), 100, 'untouched Antigravity quota remains full');
+is(m.formatResetsIn(agyWindow, NOW), null, 'untouched Antigravity quota has no reset countdown');
 
 // ---- chart math ----
 const scale = m.niceScale(3200, 4);

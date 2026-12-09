@@ -214,6 +214,12 @@ tbody tr:hover { background: var(--hover); }
 .lgrid .lab .pct { margin-left: auto; font-weight: 500; white-space: nowrap; }
 .lgrid .rs { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
 .lgrid .rs .t { margin-left: auto; }
+.lgrid[data-provider="antigravity"] { grid-template-columns: 20rem minmax(0, 1fr) 7rem; }
+.lgrid[data-provider="antigravity"] .lab .n { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .lgrid[data-provider="antigravity"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .lgrid[data-provider="antigravity"] .lab { grid-column: 1 / -1; }
+}
 .lbar { position: relative; height: 24px; }
 .lbar .track { position: absolute; left: 0; right: 0; top: 6px; bottom: 6px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border-soft); }
 .lbar .fill { position: absolute; left: 0; top: 6px; bottom: 6px; border-radius: 999px; }
@@ -1009,14 +1015,14 @@ function renderLimits() {
   } else {
     const entries = lim.providers.filter((e) => !hidden.has(e.provider));
     if (entries.length === 0) {
-      body = '<div class="empty">No Claude Code, Codex or OpenCode Go login was found on this machine, so there are no limits to show.<br>Sign in with <code>claude</code>, <code>codex login</code> or <code>opencode auth login</code>, then press Refresh.</div>';
+      body = '<div class="empty">No subscription limits are available for the selected providers.<br>Sign in to Claude Code, Codex, OpenCode Go or Antigravity, then press Refresh.</div>';
     } else {
       body = '<div class="limits">' + entries.map((e) => {
         let inner;
         if (e.unavailable || e.windows.length === 0) {
           inner = '<div class="callout">' + esc((e.unavailable && e.unavailable.message) || 'No limits reported.') + '</div>';
         } else {
-          inner = '<div class="lgrid">' + e.windows.map((w) => {
+          inner = '<div class="lgrid" data-provider="' + esc(e.provider) + '">' + e.windows.map((w) => {
             const remaining = remainingPercent(w);
             const left = paceRemainingPercent(w, now);
             const pace = paceOf(w, now);

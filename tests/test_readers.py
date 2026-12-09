@@ -150,6 +150,41 @@ def test_antigravity_thinking_level_suffix_prices_at_the_base_model():
     assert antigravity._with_rate_model(record).rate_model == "gemini-3-flash"
 
 
+def test_antigravity_discovers_t3_profiles_and_deduplicates_root_aliases(tmp_path):
+    profiles = tmp_path / ".t3" / "userdata" / "providers" / "antigravity"
+    conversations = [
+        profiles / (letter * 64) / "antigravity-acp" / "conversations"
+        for letter in ("a", "b")
+    ]
+    for index, directory in enumerate(conversations):
+        make_antigravity_db(
+            str(directory / f"session-{index}.db"),
+            generations=[generation(antigravity_usage(uncached=10, output=20, request_id=f"req-{index}"),
+                                    "Gemini 3.1 Pro", NOW_MS)],
+            steps=[],
+        )
+    legacy = tmp_path / ".gemini" / "antigravity"
+    legacy.parent.mkdir()
+    legacy.symlink_to(conversations[0].parent, target_is_directory=True)
+
+    scans = [source for source in antigravity.scan(Env({}, str(tmp_path)), 0) if source.files]
+    assert [source.directory for source in scans] == [str(path) for path in conversations]
+    assert [record.session for source in scans for file in source.files for record in file.records] == [
+        "session-0", "session-1",
+    ]
+
+    env = Env({"ANTIGRAVITY_DATA_DIR": str(conversations[1])}, str(tmp_path))
+    assert [source.directory for source in antigravity.scan(env, 0)] == [str(conversations[1])]
+
+
+def test_antigravity_maps_verified_ids_and_keeps_the_ambiguous_id():
+    assert antigravity.model_name("", 1320) == "gemini-3.8-flash-n"
+    assert antigravity.model_name("", 1418) == "gemini-4-argon-trial"
+    assert antigravity.model_name("", 1525) == "gemini-4-hydrogen"
+    assert antigravity.model_name("", 1533) == "gemini-4-neon"
+    assert antigravity.model_name("", 1318) == "antigravity-model-1318"
+
+
 def test_antigravity_unreadable_database_is_reported(tmp_path):
     bad = tmp_path / "conversations" / "bad.db"
     bad.parent.mkdir()
