@@ -1,10 +1,11 @@
-"""Subscription limits for Claude, Codex and OpenCode Go.
+"""Subscription limits for Claude, Codex, OpenCode Go and Antigravity.
 
 Claude: GET https://api.anthropic.com/api/oauth/usage with the Claude Code OAuth token
 (~/.claude/.credentials.json, or the macOS Keychain item "Claude Code-credentials").
 Codex: GET https://chatgpt.com/backend-api/wham/usage with the token in ~/.codex/auth.json.
 OpenCode Go: GET https://opencode.ai/zen/go/v1/usage with the Go API key OpenCode saved
 (~/.local/share/opencode/auth.json, OpenCode 2's opencode.db, or $OPENCODE_API_KEY).
+Antigravity: agy usage --json uses the CLI's own login (requires agy 1.5.22 or newer).
 
 Credentials are read into memory only, sent only to the provider's own host over HTTPS with
 redirects refused, and never written to the output, logs or error messages. Window and percent
@@ -19,6 +20,7 @@ import datetime as dt
 import json
 import math
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -466,10 +468,77 @@ def fetch_opencode_limits(env: Env, now_iso: str, get: Callable = http_get_json)
     return opencode_go_response_to_limits(body, now_iso)
 
 
+# ---------------------------------------------------------------------------------------------
+# Antigravity
+# ---------------------------------------------------------------------------------------------
+
+def _antigravity_windows(response) -> List[dict]:
+    if not isinstance(response, dict) or response.get("status") != "SUCCESS":
+        return []
+    command = response.get("command")
+    data = command.get("data") if isinstance(command, dict) else None
+    groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(groups, list):
+        return []
+    windows: List[dict] = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
+            continue
+        group_name = group.get("name")
+        if not isinstance(group_name, str):
+            continue
+        for bucket in group["buckets"]:
+            if not isinstance(bucket, dict) or not isinstance(bucket.get("id"), str):
+                continue
+            fraction = bucket.get("remaining_fraction")
+            if (isinstance(fraction, bool) or not isinstance(fraction, (int, float))
+                    or (isinstance(fraction, float) and not math.isfinite(fraction))):
+                continue
+            if bucket.get("window") == "5h":
+                kind, label, duration = "session", "5-hour", SESSION_MINS
+            elif bucket.get("window") == "weekly":
+                kind, label, duration = "weekly", "Weekly", WEEK_MINS
+            else:
+                kind, label, duration = "other", bucket.get("name"), None
+                if not isinstance(label, str):
+                    label = bucket["id"]
+            reset_ms = parse_timestamp_ms(bucket.get("reset_time"))
+            resets_at = _iso_from_epoch(reset_ms / 1000) if reset_ms is not None else None
+            used = (1 - max(0, min(1, fraction))) * 100
+            windows.append(_window(bucket["id"], kind, f"{group_name} · {label}", used, duration, resets_at))
+    return windows
+
+
+def fetch_antigravity_limits(env: Env, now_iso: str, get: Callable = http_get_json, *,
+                             run: Optional[Callable] = None) -> Optional[dict]:
+    failed = unavailable("antigravity", now_iso, "probeFailed", "Could not read Antigravity limits.")
+    try:
+        agy = env.get("ANTIGRAVITY_BIN") or shutil.which("agy", path=env.environ.get("PATH", ""))
+        if not agy:
+            return None
+        result = (run or subprocess.run)(
+            [agy, "usage", "--json"], stdin=subprocess.DEVNULL, capture_output=True,
+            encoding="utf-8", errors="replace", timeout=20, check=False,
+            env={**env.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"},
+        )
+        stderr = result.stderr.lower()
+        if "please sign in" in stderr:
+            return unavailable("antigravity", now_iso, "unsupported", "Sign in with Antigravity to see limits.")
+        if 'unexpected argument "usage"' in stderr:
+            return unavailable("antigravity", now_iso, "unsupported",
+                               "Update Antigravity to 1.5.22 or newer to see limits.")
+        if result.returncode != 0:
+            return failed
+        windows = _antigravity_windows(json.loads(result.stdout))
+    except (OSError, ValueError, OverflowError, RecursionError, subprocess.SubprocessError):
+        return failed
+    return _entry("antigravity", now_iso, windows) if windows else failed
+
+
 def fetch_limits(env: Env, now_iso: str, get: Callable = http_get_json) -> List[dict]:
     """Limits for every provider that has a saved login on this machine."""
     out = []
-    for fetch in (fetch_claude_limits, fetch_codex_limits, fetch_opencode_limits):
+    for fetch in (fetch_claude_limits, fetch_codex_limits, fetch_opencode_limits, fetch_antigravity_limits):
         result = fetch(env, now_iso, get)
         if result is not None:
             out.append(result)

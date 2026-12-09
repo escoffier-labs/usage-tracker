@@ -2,11 +2,13 @@
 
 import base64
 import json
+import subprocess
 import urllib.error
 
 import pytest
 
 from usage_tracker import limits
+from usage_tracker.export import read_limits
 from usage_tracker.readers import Env
 
 SECRET = "tok-SECRET-do-not-leak-1234567890"
@@ -107,6 +109,130 @@ def test_fetch_sends_token_only_to_the_providers_own_host(home):
 
 def test_no_saved_login_means_no_entry(tmp_path):
     assert limits.fetch_limits(Env({}, str(tmp_path)), NOW, lambda u, h: pytest.fail("no request expected")) == []
+
+
+AGY_BODY = {
+    "status": "SUCCESS",
+    "command": {"name": "usage", "data": {"groups": [
+        {"name": "Gemini Models", "buckets": [
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.71,
+             "reset_time": "2026-12-12T23:28:26Z"},
+            {"id": "gemini-rolling", "window": "5h", "remaining_fraction": 0.96,
+             "reset_time": "2026-12-09T16:39:33-05:00"},
+            {"id": "missing", "window": "weekly"},
+            {"id": "infinite", "remaining_fraction": float("inf")},
+            {"id": "nan", "remaining_fraction": float("nan")},
+            {"id": "boolean", "remaining_fraction": True},
+        ]},
+        {"name": "Claude and GPT models", "buckets": [
+            {"id": "shared-rolling", "window": "5h", "remaining_fraction": 1,
+             "reset_time": "1970-01-01T00:00:00Z"},
+            {"id": "shared-custom", "window": "custom", "name": "Extra quota",
+             "remaining_fraction": -1, "reset_time": "bad date"},
+            {"id": "above-one", "window": "weekly", "remaining_fraction": 2,
+             "reset_time": "1969-12-31T23:00:00Z"},
+            {"id": "no-reset", "window": "weekly", "remaining_fraction": 0.5},
+        ]},
+    ]}},
+    "usage": {"ignored": True},
+}
+
+
+def test_antigravity_limits_maps_cli_buckets_and_runs_with_safe_options(tmp_path):
+    agy = tmp_path / "agy"
+    agy.touch(mode=0o700)
+    home_dir = str(tmp_path / "login-home")
+    env = Env({"PATH": str(tmp_path), "HOME": home_dir}, str(tmp_path))
+
+    def run(args, **kwargs):
+        assert args == [str(agy), "usage", "--json"]
+        assert kwargs["stdin"] == subprocess.DEVNULL
+        assert kwargs["timeout"] == 20
+        assert kwargs["env"] == {**env.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+        return subprocess.CompletedProcess(args, 0, json.dumps(AGY_BODY), "")
+
+    entry = limits.fetch_antigravity_limits(env, NOW, run=run)
+    assert (entry["provider"], entry["checkedAt"]) == ("antigravity", NOW)
+    assert [w["kind"] for w in entry["windows"]] == ["session"] * 2 + ["weekly"] * 3 + ["other"]
+    windows = {window["id"]: window for window in entry["windows"]}
+    assert windows["gemini-rolling"] == {
+        "id": "gemini-rolling", "kind": "session", "label": "Gemini Models · 5-hour",
+        "usedPercent": pytest.approx(4), "windowDurationMins": 300, "resetsAt": "2026-12-09T21:39:33Z",
+    }
+    assert windows["gemini-weekly"] == {
+        "id": "gemini-weekly", "kind": "weekly", "label": "Gemini Models · Weekly",
+        "usedPercent": pytest.approx(29), "windowDurationMins": 10080, "resetsAt": "2026-12-12T23:28:26Z",
+    }
+    assert windows["shared-custom"] == {
+        "id": "shared-custom", "kind": "other", "label": "Claude and GPT models · Extra quota",
+        "usedPercent": 100,
+    }
+    assert windows["shared-rolling"]["usedPercent"] == windows["above-one"]["usedPercent"] == 0
+    assert all("resetsAt" not in windows[key] for key in ("shared-rolling", "above-one", "no-reset"))
+
+
+def test_antigravity_without_cli_has_no_entry(tmp_path):
+    env = Env({"PATH": str(tmp_path)}, str(tmp_path))
+    assert limits.fetch_antigravity_limits(env, NOW, run=lambda *a, **kw: pytest.fail("unexpected probe")) is None
+
+
+@pytest.mark.parametrize(("returncode", "stdout", "stderr", "message"), [
+    (1, "", f"PLEASE SIGN IN ({SECRET})", "Sign in with Antigravity to see limits."),
+    (2, "", f'unexpected argument "usage" ({SECRET})', "Update Antigravity to 1.5.22 or newer to see limits."),
+    (1, json.dumps(AGY_BODY), SECRET, None),
+    (0, "{", SECRET, None),
+    (0, json.dumps({**AGY_BODY, "status": "FAILURE"}), "", None),
+    (0, '{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{}]}]}}}', "", None),
+    (0, '{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":45}]}}}', "", None),
+])
+def test_antigravity_limits_reports_safe_errors(tmp_path, returncode, stdout, stderr, message):
+    env = Env({"ANTIGRAVITY_BIN": "/custom/agy"}, str(tmp_path))
+
+    def run(args, **kwargs):
+        assert args == ["/custom/agy", "usage", "--json"]
+        return subprocess.CompletedProcess(args, returncode, stdout, stderr)
+
+    entry = limits.fetch_antigravity_limits(env, NOW, run=run)
+    assert entry["windows"] == []
+    assert SECRET not in json.dumps(entry)
+    if message:
+        assert entry["unavailable"]["message"] == message
+    else:
+        assert entry["unavailable"]["reason"] == "probeFailed"
+
+
+@pytest.mark.parametrize("error", [subprocess.TimeoutExpired("agy", 20), OSError(SECRET)])
+def test_antigravity_limits_handles_runner_failure(tmp_path, error):
+    def run(*args, **kwargs):
+        raise error
+
+    env = Env({"ANTIGRAVITY_BIN": "/custom/agy"}, str(tmp_path))
+    entry = limits.fetch_antigravity_limits(env, NOW, run=run)
+    assert entry["unavailable"]["reason"] == "probeFailed"
+    assert SECRET not in json.dumps(entry)
+
+
+def test_antigravity_limits_shares_the_export_cache(tmp_path, monkeypatch):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(args, 0, json.dumps(AGY_BODY), "")
+        return subprocess.CompletedProcess(args, 1, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(limits, "_macos_keychain_credentials", lambda: None)
+    env = Env({"ANTIGRAVITY_BIN": "/custom/agy"}, str(tmp_path))
+    path = str(tmp_path / "limits.json")
+    now = 1_797_000_000_000
+    first = read_limits(env, now, path=path)
+    assert [entry["provider"] for entry in first["providers"]] == ["antigravity"]
+    assert first["providers"][0]["windows"]
+    assert read_limits(env, now + 1, max_age_minutes=1, path=path) == first
+    assert len(calls) == 1
+    failed = read_limits(env, now + 2, path=path)["providers"][0]
+    assert failed["stale"] and failed["windows"] == first["providers"][0]["windows"]
 
 
 def test_failure_message_never_contains_the_token(home):

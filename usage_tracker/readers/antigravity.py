@@ -6,6 +6,7 @@ usage as protobuf; the field numbers below come from that reader.
 
 from __future__ import annotations
 
+import glob
 import os
 import re
 import sqlite3
@@ -37,6 +38,16 @@ MODEL_IDS: Dict[int, str] = {
     1018: "gemini-3-flash-preview",
     1084: "gemini-3-flash-preview",
     1047: "gemini-3-flash-preview",
+    # Explicit names paired with these ids in generation/step metadata.
+    1320: "gemini-3.8-flash-n",
+    1417: "gemini-4-argon-trial",
+    1418: "gemini-4-argon-trial",
+    1525: "gemini-4-hydrogen",
+    1526: "gemini-4-hydrogen",
+    1527: "gemini-4-hydrogen",
+    1528: "gemini-4-hydrogen",
+    1532: "gemini-4-neon",
+    1533: "gemini-4-neon",
 }
 
 STEP_PAGE_ROWS = 64
@@ -417,6 +428,9 @@ def data_roots(env: Env) -> List[str]:
         roots = [os.path.join(env.home, ".gemini", name)
                  for name in ("antigravity", "antigravity-cli", "antigravity-ide", "antigravity-backup")]
         roots.append(os.path.join(env.home, ".config", "antigravity"))
+        profiles = os.path.join(glob.escape(env.home), ".t3", "userdata", "providers", "antigravity")
+        roots.extend(root for root in sorted(glob.glob(os.path.join(profiles, "*", "antigravity-acp")))
+                     if os.path.isdir(root))
     return dedupe_paths(roots)
 
 
