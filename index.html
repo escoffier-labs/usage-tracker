@@ -506,7 +506,7 @@ function mergeUsage(data, opts) {
     const key = win.hourly ? raw.hourStart : raw.day;
     if (!periodSet.has(key) || hidden.has(raw.provider) || !filter(raw)) continue;
     const ov = overrides[String(raw.model).trim()];
-    const b = ov ? applyOverride(raw, ov) : raw;
+    const b = ov && !(raw.acus > 0 && bucketTokens(raw) === 0) ? applyOverride(raw, ov) : raw;
     const t = bucketTokens(b);
     cost += b.costUsd; savings += b.cacheSavingsUsd; records += b.records; unpriced += b.unpricedRecords;
     if (b.costSource === 'providerReported') reportedRecords += b.records;

@@ -117,12 +117,21 @@ is(m.formatAcus(12.5), '12.5 ACUs', 'plural ACUs');
 const devinMerged = m.mergeUsage({
   daily: [
     Object.assign({}, base, { day: '2026-11-18', provider: 'devin', model: 'devin-normal', costUsd: 0, costSource: 'unpriced', unpricedRecords: 1, acus: 3.5, sessionRefs: [1, 2] }),
+    Object.assign({}, base, { day: '2026-11-18', provider: 'devin', model: 'devin-ultra', costUsd: 8.5, costSource: 'providerReported', unpricedRecords: 0, acus: 4.0, sessionRefs: [3] }),
   ],
   hourly: [],
-}, { window: week });
+}, {
+  window: week,
+  overrides: {
+    'devin-normal': { inputCostPerMillionTokens: 5, outputCostPerMillionTokens: 15 },
+    'devin-ultra': { inputCostPerMillionTokens: 5, outputCostPerMillionTokens: 15 },
+  },
+});
 is(m.providersWithUsage(devinMerged.providers), ['devin'], 'Devin ACU-only usage appears in active providers');
-near(devinMerged.providers[0].acus, 3.5, 'Devin provider ACU total');
-is(m.isModelCostUnknown(devinMerged.models[0]), true, 'Devin quota-covered model stays unpriced');
+near(devinMerged.providers[0].acus, 7.5, 'Devin provider ACU total');
+near(devinMerged.providers[0].costUsd, 8.5, 'token overrides do not erase Devin reported costs');
+const devinNormal = devinMerged.models.find((x) => x.model === 'devin-normal');
+is(m.isModelCostUnknown(devinNormal), true, 'token overrides do not mark Devin unpriced ACUs as priced');
 is(m.remainingPercent(agyWindow), 100, 'untouched Antigravity quota remains full');
 is(m.formatResetsIn(agyWindow, NOW), null, 'untouched Antigravity quota has no reset countdown');
 
