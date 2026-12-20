@@ -313,6 +313,8 @@ def test_devin_limits_weekly_acu_fallback_on_self_serve_403(tmp_path):
     assert SECRET not in json.dumps(entry)
 
     bad_weekly = Env({"DEVIN_API_KEY": SECRET, "DEVIN_ORG_ID": ORG_ID, "DEVIN_WEEKLY_ACU_LIMIT": "0"}, str(tmp_path))
+    # Invalid DEVIN_WEEKLY_ACU_LIMIT must not block session usage scans.
+    assert devin.scan(bad_weekly, 0, cache=None, get=lambda u, h: page2, now_ms=NOW_MS)[0].status == "ok"
     err_entry = limits.fetch_devin_limits(bad_weekly, NOW_ISO, self_serve_get)
     assert err_entry is not None and err_entry["unavailable"]["reason"] == "probeFailed"
 
