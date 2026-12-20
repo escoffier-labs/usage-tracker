@@ -157,7 +157,7 @@ class Aggregator:
     def _cost_source(bucket: _Bucket) -> str:
         if bucket.unpriced == bucket.records:
             return "unpriced"
-        if bucket.reported == bucket.records:
+        if bucket.reported + bucket.unpriced == bucket.records:
             return "providerReported"
         return "modelPriced"
 

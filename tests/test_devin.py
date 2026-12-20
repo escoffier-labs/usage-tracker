@@ -296,6 +296,18 @@ def test_devin_limits_ignores_shared_enterprise_cap_without_org_cap():
     assert entry["unavailable"]["reason"] == "unsupported"
 
 
+def test_mixed_quota_and_overage_bucket_stays_provider_reported():
+    agg = Aggregator({}, make_local_fn("UTC"), "2026-11-16", "2026-11-18", NOW_MS - 72 * 3_600_000)
+    agg.add(devin._record_from_values(1794920400 * 1000, "devin-normal", "s1", 2.0, None, None))
+    agg.add(devin._record_from_values(1794920500 * 1000, "devin-normal", "s2", 3.0, 6.0, None))
+    daily, _ = agg.finish()
+    assert len(daily) == 1
+    assert daily[0]["costSource"] == "providerReported"
+    assert daily[0]["costUsd"] == 6.0
+    assert daily[0]["acus"] == 5.0
+    assert daily[0]["unpricedRecords"] == 1
+
+
 def test_export_build_payload_includes_devin_source_missing_when_unconfigured(tmp_path):
     payload = export.build_payload(
         Env({}, str(tmp_path)),
