@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "session_id": "devin-synth001",
+      "org_id": "org-example123",
+      "created_at": 1794916800,
+      "updated_at": 1794920400,
+      "status": "exit",
+      "status_detail": "finished",
+      "devin_mode": "normal",
+      "origin": "webapp",
+      "acus_consumed": 2.5,
+      "on_demand_usage": 0
+    },
+    {
+      "session_id": "devin-synth002",
+      "org_id": "org-example123",
+      "created_at": 1794920400,
+      "updated_at": 1794924000,
+      "status": "exit",
+      "status_detail": "finished",
+      "devin_mode": "ultra",
+      "origin": "api",
+      "acus_consumed": 4.0,
+      "on_demand_usage": 8.5
+    }
+  ],
+  "end_cursor": "cursor-page-2",
+  "has_next_page": true,
+  "total": 3
+}

@@ -49,7 +49,7 @@ ReaderFn = Callable[..., List[SourceScan]]
 
 
 def all_readers() -> Dict[str, ReaderFn]:
-    from . import antigravity, claude, codex, grok, opencode, pi
+    from . import antigravity, claude, codex, devin, grok, opencode, pi
 
     return {
         "codex": codex.scan,
@@ -58,4 +58,5 @@ def all_readers() -> Dict[str, ReaderFn]:
         "opencode": opencode.scan,
         "antigravity": antigravity.scan,
         "pi": pi.scan,
+        "devin": devin.scan,
     }

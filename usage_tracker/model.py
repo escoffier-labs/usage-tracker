@@ -6,9 +6,10 @@ import datetime as _dt
 import math
 from typing import NamedTuple, Optional
 
-PROVIDERS = ("codex", "claude", "grok", "opencode", "antigravity", "pi")
+PROVIDERS = ("codex", "claude", "grok", "opencode", "antigravity", "pi", "devin")
 
-# Presentation order and labels follow T3's usageProviders.ts (Cursor and Muse are not ported).
+# Presentation order and labels follow T3's usageProviders.ts (Cursor and Muse are not ported;
+# Devin Cloud is an optional org-level cloud usage provider).
 PROVIDER_LABELS = {
     "codex": "Codex",
     "claude": "Claude Code",
@@ -16,6 +17,7 @@ PROVIDER_LABELS = {
     "opencode": "OpenCode",
     "antigravity": "Antigravity",
     "pi": "Pi",
+    "devin": "Devin Cloud",
 }
 
 
@@ -36,6 +38,8 @@ class Record(NamedTuple):
     reported_cost: Optional[float]
     speed: str  # "standard" | "fast" | "ultrafast"
     dedupe_key: Optional[str]
+    # Optional ACU count for cloud providers metered in Agent Compute Units (e.g. Devin Cloud).
+    acus: float = 0.0
 
 
 def token_count(value) -> int:

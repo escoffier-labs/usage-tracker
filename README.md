@@ -71,6 +71,7 @@ Missing folders are skipped silently. Records that appear in more than one file 
 | Grok Build | `~/.grok/sessions/**/updates.jsonl` (or `$GROK_HOME`) | Uses the cost Grok reports per model. |
 | Antigravity | `~/.gemini/antigravity*` and `~/.config/antigravity` conversation databases | Decodes the protobuf usage rows. `$ANTIGRAVITY_DATA_DIR` overrides. |
 | Pi | `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_SESSION_DIR`) | |
+| Devin Cloud | Devin API v3 (`https://api.devin.ai/v3/organizations/{org_id}/sessions`) | Optional; skipped unless `$DEVIN_API_KEY` (or `$DEVIN_API_KEY_OP_REF` for 1Password CLI) is set. `$DEVIN_ORG_ID` is optional for org-scoped service users (resolved via `/v3/self`). Reports ACUs (tokens are 0 because the API does not expose token counts or underlying LLM models). Cost stays `unpriced` unless the API reports Teams `on_demand_usage` or `$DEVIN_ACU_USD_RATE` is explicitly set. Cached for 15 minutes (`$DEVIN_USAGE_CACHE_MAX_AGE_MINUTES`, bypassed by `--no-cache`). |
 
 Not supported: Cursor and Muse. Some older Codex requests do not record their service tier and are billed as standard.
 
@@ -78,7 +79,7 @@ Not supported: Cursor and Muse. Some older Codex requests do not record their se
 
 **Scan cache.** Parsed Claude, Codex, Grok and Pi transcripts are cached per file in the same directory (`usage-scan-cache-v1.json`). A file is reused while its size, mtime and inode are unchanged. A changed file is parsed again whole, and entries for deleted files are dropped. The cache holds token counts, model names, session ids and timestamps, never prompts, message text or credentials. Cost is computed after the cache, so price changes and overrides still apply, and a warm export matches a cold one byte for byte. On one machine with about 5,700 transcripts a 30 day export went from 45 s to 3 s. `--no-cache` on `bin/export_usage.py` ignores it.
 
-**Limits** use Claude Code's OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item `Claude Code-credentials`), the ChatGPT token in `~/.codex/auth.json`, and the OpenCode Go API key that `opencode auth login` saved (`~/.local/share/opencode/auth.json`, OpenCode 2's `opencode.db`, or `$OPENCODE_API_KEY`). OpenCode Go shows its plan quota (session, weekly and monthly), which is separate from the transcript spend on the Cost tab. If you are not signed in to one of them, or a Zen key has no Go plan, it is not shown.
+**Limits** use Claude Code's OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item `Claude Code-credentials`), the ChatGPT token in `~/.codex/auth.json`, the OpenCode Go API key that `opencode auth login` saved (`~/.local/share/opencode/auth.json`, OpenCode 2's `opencode.db`, or `$OPENCODE_API_KEY`), Antigravity's `agy usage --json`, and Devin Cloud's Enterprise ACU limits when `$DEVIN_API_KEY` is configured (`GET /v3/enterprise/consumption/cycles`, `GET /v3/enterprise/consumption/acu-limits/devin`, and `GET /v3/organizations/{org_id}/consumption/daily`). Devin API v3 exposes org ACU limits only on Enterprise plans with `ViewAccountConsumption`; Teams and self-serve accounts receive HTTP 403 and show an `unsupported` status pointing to Devin Settings > Usage & limits. OpenCode Go shows its plan quota (session, weekly and monthly), which is separate from the transcript spend on the Cost tab. If you are not signed in to one of them, or a Zen key has no Go plan, it is not shown.
 
 Runs share one cached limits reading. The exporter keeps it in your user cache directory (`limits.json`), `--limits-max-age N` reuses one younger than N minutes, and concurrent runs wait for each other instead of asking the providers twice. When a provider fails, its last good reading from the past 24 hours is kept and marked stale.
 
@@ -87,7 +88,7 @@ Runs share one cached limits reading. The exporter keeps it in your user cache d
 ## Privacy
 
 - The server binds to `127.0.0.1` only, serves just the page and the data file, rejects requests whose `Host` is not loopback, and requires a custom header on the refresh endpoint.
-- Login tokens are read into memory, sent only over HTTPS to Anthropic (`api.anthropic.com`), OpenAI (`chatgpt.com`) and OpenCode (`opencode.ai`) respectively, never follow a redirect, and are never written to `data/usage.json`, logs or error messages.
+- Login tokens are read into memory, sent only over HTTPS to Anthropic (`api.anthropic.com`), OpenAI (`chatgpt.com`), OpenCode (`opencode.ai`) and Devin (`api.devin.ai`, or `$DEVIN_API_BASE_URL` for dedicated Enterprise hosts) respectively, never follow a redirect, and are never written to `data/usage.json`, logs or error messages.
 - The only other request is the public LiteLLM price table. Transcripts and prompts never leave your machine, and the page loads no CDN or font.
 - `data/usage.json` and `data/fleet-usage.json` are git-ignored and written with mode `0600`. They hold token counts, costs and model names, not conversation text or session ids.
 

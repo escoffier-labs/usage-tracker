@@ -290,7 +290,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 // UsageProviderChart.tsx (MIT, T3 Tools Inc.). No DOM access in this block.
 'use strict';
 
-const PROVIDER_ORDER = ['codex', 'claude', 'grok', 'opencode', 'antigravity', 'pi'];
+const PROVIDER_ORDER = ['codex', 'claude', 'grok', 'opencode', 'antigravity', 'pi', 'devin'];
 const PROVIDERS = {
   codex: { label: 'Codex', color: 'var(--contrast-foreground)' },
   claude: { label: 'Claude Code', color: '#d97757' },
@@ -298,6 +298,7 @@ const PROVIDERS = {
   opencode: { label: 'OpenCode', color: '#5b9bbd' },
   antigravity: { label: 'Antigravity', color: '#8c7bd1' },
   pi: { label: 'Pi', color: '#4d9f8a' },
+  devin: { label: 'Devin Cloud', color: '#4c7cf0' },
 };
 const METRICS = [
   { value: 'cost', label: 'Cost', key: 'c' },
@@ -331,6 +332,11 @@ function formatTokens(v) {
   if (abs >= 1e6) return trimDigits(v / 1e6) + 'M';
   if (abs >= 1e3) return trimDigits(v / 1e3) + 'K';
   return INT.format(Math.round(v));
+}
+function formatAcus(v) {
+  const num = Number.isFinite(v) && v > 0 ? v : 0;
+  const text = trimDigits(num);
+  return text + (text === '1' ? ' ACU' : ' ACUs');
 }
 function formatPercent(share, digits) {
   digits = digits === undefined ? 1 : digits;
@@ -514,16 +520,17 @@ function mergeUsage(data, opts) {
     if (b.speed === 'ultrafast') speed.ultrafast += b.costUsd;
     speed.premium += b.speedPremiumUsd || 0;
 
-    const p = providers.get(b.provider) || { provider: b.provider, costUsd: 0, totalTokens: 0, records: 0 };
-    p.costUsd += b.costUsd; p.totalTokens += t; p.records += b.records;
+    const a = Number.isFinite(b.acus) && b.acus > 0 ? b.acus : 0;
+    const p = providers.get(b.provider) || { provider: b.provider, costUsd: 0, totalTokens: 0, acus: 0, records: 0 };
+    p.costUsd += b.costUsd; p.totalTokens += t; p.acus += a; p.records += b.records;
     providers.set(b.provider, p);
     let set = sessionsByProvider.get(b.provider);
     if (!set) sessionsByProvider.set(b.provider, set = new Set());
     for (const ref of b.sessionRefs || []) set.add(ref);
 
     const mk = b.provider + '\u0000' + b.model;
-    const m = models.get(mk) || { provider: b.provider, model: b.model, costUsd: 0, totalTokens: 0, tokens: emptyTokens(), records: 0, unpricedRecords: 0, unpricedTokens: 0 };
-    m.costUsd += b.costUsd; m.totalTokens += t; m.records += b.records; m.unpricedRecords += b.unpricedRecords;
+    const m = models.get(mk) || { provider: b.provider, model: b.model, costUsd: 0, totalTokens: 0, acus: 0, tokens: emptyTokens(), records: 0, unpricedRecords: 0, unpricedTokens: 0 };
+    m.costUsd += b.costUsd; m.totalTokens += t; m.acus += a; m.records += b.records; m.unpricedRecords += b.unpricedRecords;
     m.tokens.uncachedInputTokens += b.uncachedInputTokens;
     m.tokens.cachedInputTokens += b.cachedInputTokens;
     m.tokens.cacheCreationTokens += b.cacheCreationTokens;
@@ -566,7 +573,7 @@ function mergeUsage(data, opts) {
 }
 function isModelCostUnknown(m) { return m.records > 0 && m.unpricedRecords >= m.records; }
 function providersWithUsage(totals) {
-  const active = new Set(totals.filter((e) => e.totalTokens > 0 || e.costUsd > 0).map((e) => e.provider));
+  const active = new Set(totals.filter((e) => e.totalTokens > 0 || e.costUsd > 0 || e.acus > 0).map((e) => e.provider));
   return PROVIDER_ORDER.filter((p) => active.has(p));
 }
 function sortModelsByTokens(models) {
@@ -797,7 +804,7 @@ function esc(s) {
 const hour12 = (() => { try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false; } catch (e) { return true; } })();
 function zone() { return state.data ? validZone(state.data.timeZone) : undefined; }
 
-const MARK_GLYPHS = { codex: 'X', claude: 'C', grok: 'G', opencode: 'O', antigravity: 'A', pi: 'P' };
+const MARK_GLYPHS = { codex: 'X', claude: 'C', grok: 'G', opencode: 'O', antigravity: 'A', pi: 'P', devin: 'D' };
 function mark(provider, size) {
   const color = PROVIDERS[provider].color;
   const letter = MARK_GLYPHS[provider];
@@ -947,10 +954,17 @@ function renderOverview(metric) {
   const providerRows = active.map((p) => {
     const t = merged.providers.find((e) => e.provider === p);
     const share = metric === 'cost' ? t.costShare : t.tokenShare;
+    const acuOnly = t.totalTokens === 0 && t.acus > 0;
+    const valText = metric === 'cost'
+      ? (t.costUsd === 0 && acuOnly ? formatAcus(t.acus) : formatUsd(t.costUsd))
+      : (acuOnly ? formatAcus(t.acus) : formatTokens(t.totalTokens));
+    const detailText = metric === 'cost'
+      ? (acuOnly ? (t.costUsd > 0 ? formatPercent(share) + ' of cost · ' + formatAcus(t.acus) : formatAcus(t.acus) + ' · cost unpriced') : formatPercent(share) + ' of cost · ' + formatTokens(t.totalTokens) + ' tokens')
+      : (acuOnly ? formatAcus(t.acus) + ' · no token breakdown' : formatPercent(share) + ' of tokens · ' + formatUsd(t.costUsd));
     return '<div class="prow"><div class="line"><span class="name"><span class="dot" style="background:' + PROVIDERS[p].color + '"></span>' + mark(p) +
       '<span class="label">' + esc(PROVIDERS[p].label) + '</span><span class="count tabular">' + formatCount(t.sessions) + ' ' + (t.sessions === 1 ? 'session' : 'sessions') + '</span></span>' +
-      '<span class="value tabular">' + (metric === 'cost' ? formatUsd(t.costUsd) : formatTokens(t.totalTokens)) + '</span></div>' +
-      '<span class="detail">' + (metric === 'cost' ? formatPercent(share) + ' of cost · ' + formatTokens(t.totalTokens) + ' tokens' : formatPercent(share) + ' of tokens · ' + formatUsd(t.costUsd)) + '</span></div>';
+      '<span class="value tabular">' + valText + '</span></div>' +
+      '<span class="detail">' + detailText + '</span></div>';
   }).join('');
   const metrics = [
     ['Processed tokens', formatTokens(merged.totalTokens)],
@@ -978,7 +992,7 @@ function renderOverview(metric) {
       return '<tr><td>' + (i + 1) + '</td><td class="left"><button class="model-btn" type="button" data-model="' + esc(m.provider + ':' + m.model) + '">' + mark(m.provider, 14) + esc(m.model) + '</button>' +
         (hasBar ? '<div class="mbar" aria-hidden="true"><div style="width:max(0.5rem,' + (value / peak) * 100 + '%);background:' + PROVIDERS[m.provider].color + '"></div></div>' : '') + '</td>' +
         '<td class="strong tabular">' + (isModelCostUnknown(m) ? '<span class="muted">Unpriced</span>' : formatUsd(m.costUsd)) + '</td>' +
-        '<td class="hide-sm tabular">' + (share === null ? '' : formatPercent(share)) + '</td><td class="tabular">' + formatTokens(m.totalTokens) + '</td></tr>';
+        '<td class="hide-sm tabular">' + (share === null ? '' : formatPercent(share)) + '</td><td class="tabular">' + (m.totalTokens === 0 && m.acus > 0 ? formatAcus(m.acus) : formatTokens(m.totalTokens)) + '</td></tr>';
     }).join('');
     table = '<table><thead><tr><th>#</th><th class="left">Model</th><th>Cost</th><th class="hide-sm">Share</th><th>Tokens</th></tr></thead><tbody>' + rows + '</tbody></table>';
   } else {
@@ -1015,7 +1029,7 @@ function renderLimits() {
   } else {
     const entries = lim.providers.filter((e) => !hidden.has(e.provider));
     if (entries.length === 0) {
-      body = '<div class="empty">No subscription limits are available for the selected providers.<br>Sign in to Claude Code, Codex, OpenCode Go or Antigravity, then press Refresh.</div>';
+      body = '<div class="empty">No subscription limits are available for the selected providers.<br>Sign in to Claude Code, Codex, OpenCode Go, Antigravity or configure Devin Cloud, then press Refresh.</div>';
     } else {
       body = '<div class="limits">' + entries.map((e) => {
         let inner;
@@ -1077,14 +1091,15 @@ function renderModelDialog() {
   const per = costPerMillionTokens(model);
   const stats = [
     ['Cost', unknown ? 'Unpriced' : formatUsd(model.costUsd)],
-    ['Tokens', formatTokens(model.totalTokens)],
+    model.acus > 0 ? ['ACUs', formatAcus(model.acus)] : null,
+    model.totalTokens > 0 || !model.acus ? ['Tokens', formatTokens(model.totalTokens)] : null,
     per === null ? null : ['Per 1M tokens', formatUsd(per)],
     hit === null ? null : ['Cache hit', formatPercent(hit)],
   ].filter(Boolean);
   dlg.innerHTML = '<div class="dlg-head"><div class="t">' + mark(prov, 20) + esc(model.model) + '</div><span class="muted">' + esc(PROVIDERS[prov].label) + (unknown ? '' : ' · ' + formatPercent(model.costShare) + ' of cost') + '</span></div>' +
     '<div class="dlg-body"><div class="stats">' + stats.map((s) => '<div><div class="k">' + s[0] + '</div><div class="v tabular">' + esc(s[1]) + '</div></div>').join('') + '</div>' +
     chartHtml(only, win, metric, [prov], 'model') +
-    '<div class="pgrid">' + (unknown ? '' : shareBar('Cost by type', costTypeSegments(only.categoryCost), formatUsd)) + shareBar('Tokens by type', tokenTypeSegments(model.tokens), formatTokens) +
+    '<div class="pgrid">' + (unknown ? '' : shareBar('Cost by type', costTypeSegments(only.categoryCost), formatUsd)) + (model.totalTokens > 0 ? shareBar('Tokens by type', tokenTypeSegments(model.tokens), formatTokens) : '') +
     (only.speedCost.fast + only.speedCost.ultrafast > 0 ? shareBar('Cost by speed', speedCostSegments(only.speedCost), formatUsd, speedPremium(only.speedCost.premium)) : '') + '</div></div>' +
     '<div class="dlg-foot"><span class="sub">' + (model.unpricedTokens > 0 ? formatTokens(model.unpricedTokens) + ' tokens have no known price' : '') + '</span><span style="display:flex;gap:8px">' +
     (model.unpricedTokens > 0 ? '<button class="btn primary" type="button" data-set-price="' + esc(model.model) + '">Set price</button>' : '') + '<button class="btn" type="button" data-close="model">Close</button></span></div>';

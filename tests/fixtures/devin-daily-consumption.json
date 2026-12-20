@@ -1,0 +1,27 @@
+{
+  "consumption_by_date": [
+    {
+      "date": 1794902400,
+      "acus": 12.5,
+      "acus_by_product": {
+        "devin": 8.0,
+        "automation": 2.5,
+        "cascade": 0.0,
+        "terminal": 0.5,
+        "review": 1.5
+      }
+    },
+    {
+      "date": 1794988800,
+      "acus": 4.0,
+      "acus_by_product": {
+        "devin": 4.0,
+        "automation": null,
+        "cascade": 0.0,
+        "terminal": 0.0,
+        "review": null
+      }
+    }
+  ],
+  "total_acus": 16.5
+}

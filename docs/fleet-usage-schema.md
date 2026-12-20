@@ -48,8 +48,9 @@ A consumer should check `schemaVersion === 2` and refuse anything else.
       "windows": [] } ] }
 ```
 
-Only `claude`, `codex` and `opencode` (the OpenCode Go plan quota, windows `go_rolling`, `go_weekly`
-and `go_monthly`) appear, and only when that machine has a saved login for them. A provider whose
+Only `claude`, `codex`, `opencode` (the OpenCode Go plan quota, windows `go_rolling`, `go_weekly`
+and `go_monthly`), `antigravity` and `devin` (Enterprise cycle ACU limit, window `cycle_acu`) appear,
+and only when that machine has a saved login or credential for them. A provider whose
 latest read failed can carry its previous reading with `"stale": true` and an `error` message; its
 `checkedAt` is the time of that previous reading.
 `kind` is `session`, `weekly` or `monthly`; `usedPercent` is 0 to 100; remaining quota is
@@ -71,7 +72,7 @@ Every bucket has `machineId` plus the fields below. Daily buckets are keyed by
 | `machineId` | string | Which machine. |
 | `day` | string | `YYYY-MM-DD` in that machine's `timeZone`. Present on hourly buckets too. |
 | `hourStart` | string | Hourly only. UTC ISO time of the start of the local wall-clock hour (zones with 30 minute offsets start at `:30`). Comparable across machines. |
-| `provider` | string | `claude`, `codex`, `opencode`, `grok`, `antigravity` or `pi`. |
+| `provider` | string | `claude`, `codex`, `opencode`, `grok`, `antigravity`, `pi` or `devin`. |
 | `model` | string | Model id as the provider recorded it. |
 | `speed` | `"standard"` \| `"fast"` \| `"ultrafast"` | Service speed the requests were billed at. |
 | `uncachedInputTokens`, `cachedInputTokens`, `cacheCreationTokens`, `outputTokens` | number | The token split. Processed tokens is the sum of these four. |
@@ -84,6 +85,7 @@ Every bucket has `machineId` plus the fields below. Daily buckets are keyed by
 | `records` | number | Billed requests in the bucket. |
 | `unpricedRecords` | number | Requests with no known price. |
 | `sessions` | number | Distinct sessions that touched the bucket on that machine. Do not sum across buckets to count sessions: a session spans buckets. |
+| `acus` | number (optional) | Agent Compute Units consumed in the bucket (emitted only when `> 0`, e.g. for `devin` buckets where token counts are not exposed by the API). |
 
 Costs come from LiteLLM's public price table with a 24 hour cache on each machine, so two
 machines can price a model differently for a day after a price change.
@@ -184,8 +186,12 @@ machines can price a model differently for a day after a price change.
 `config/fleet.json` lists the machines. Per machine: `machineId`, `mode` (`local` or `ssh`),
 `alias` (the SSH host alias), `python` (the remote interpreter, default `python3`), and the
 optional `timeZone` (an IANA name, so every machine buckets days the same way), `limits`
-(`false` skips the limits request), `offline` (cached prices only) and `cache` (`false` passes
+(`false` skips the limits request), `providers` (optional list of provider ids passed as
+`--providers`), `offline` (cached prices only) and `cache` (`false` passes
 `--no-cache`; by default each machine keeps its own scan cache in its own user cache directory).
+Because `devin` reads org-wide cloud usage rather than per-machine transcripts, configure
+`DEVIN_API_KEY` only on the hub (`mode: "local"`) machine (and never copy it to remote SSH hosts)
+so org sessions are counted once.
 Top level: `days` (default 31; the shipped config uses 92 so the 90 day view is complete),
 `timeZone` (applied to every machine without its own, so all `day` values line up with the
 reader's calendar), `limitsMaxAgeMinutes` (default 15: a machine reuses a limits result younger
