@@ -567,10 +567,9 @@ def _pick_devin_cycle(cycles_body, now_s: float) -> Optional[Tuple[int, int]]:
 
 
 def _pick_devin_acu_limit(limits_body, org_id: str) -> Optional[float]:
+    """Return the cycle ACU limit scoped to org_id, ignoring shared enterprise-wide caps."""
     if not isinstance(limits_body, dict) or not isinstance(limits_body.get("items"), list):
         return None
-    org_limit = None
-    enterprise_limit = None
     for item in limits_body["items"]:
         if not isinstance(item, dict):
             continue
@@ -578,10 +577,8 @@ def _pick_devin_acu_limit(limits_body, org_id: str) -> Optional[float]:
         if cap is None or cap <= 0:
             continue
         if item.get("org_id") == org_id:
-            org_limit = cap
-        elif item.get("scope") == "enterprise" and enterprise_limit is None:
-            enterprise_limit = cap
-    return org_limit if org_limit is not None else enterprise_limit
+            return cap
+    return None
 
 
 def _sum_devin_daily_acus(daily_body) -> Optional[float]:

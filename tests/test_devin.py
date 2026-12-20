@@ -282,6 +282,15 @@ def test_devin_limits_unconfigured_returns_none(tmp_path):
     assert limits.fetch_devin_limits(env, NOW_ISO, lambda u, h: pytest.fail("no HTTP expected")) is None
 
 
+def test_devin_limits_ignores_shared_enterprise_cap_without_org_cap():
+    cycles = {"items": [{"after": 1793491200, "before": 1796083200}]}
+    shared_only = {"items": [{"cycle_acu_limit": 1000, "scope": "enterprise"}]}
+    daily = load_fixture("devin-daily-consumption.json")
+    entry = limits.devin_responses_to_limits(cycles, shared_only, daily, ORG_ID, NOW_ISO)
+    assert entry["windows"] == []
+    assert entry["unavailable"]["reason"] == "unsupported"
+
+
 def test_export_build_payload_includes_devin_source_missing_when_unconfigured(tmp_path):
     payload = export.build_payload(
         Env({}, str(tmp_path)),
