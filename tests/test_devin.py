@@ -160,6 +160,11 @@ def test_invalid_config_values_rejected_cleanly(tmp_path):
     bad_url = Env({"DEVIN_API_KEY": SECRET, "DEVIN_API_BASE_URL": "http://api.devin.ai"}, str(tmp_path))
     assert devin.scan(bad_url, 0)[0].status == "failed"
 
+    malformed_url = Env({"DEVIN_API_KEY": SECRET, "DEVIN_API_BASE_URL": "https://[bad"}, str(tmp_path))
+    assert devin.scan(malformed_url, 0)[0].status == "failed"
+    lim = limits.fetch_devin_limits(malformed_url, NOW_ISO, lambda u, h: pytest.fail("no HTTP expected"))
+    assert lim is not None and lim["unavailable"]["reason"] == "probeFailed"
+
     bad_org = Env({"DEVIN_API_KEY": SECRET, "DEVIN_ORG_ID": "../other"}, str(tmp_path))
     assert devin.scan(bad_org, 0)[0].status == "failed"
 

@@ -87,8 +87,12 @@ def validate_base_url(raw: str) -> str:
     text = (raw or "").strip().rstrip("/")
     if not text:
         return DEFAULT_BASE_URL
-    parsed = urllib.parse.urlsplit(text)
-    if parsed.scheme != "https" or not parsed.hostname:
+    try:
+        parsed = urllib.parse.urlsplit(text)
+        hostname = parsed.hostname
+    except ValueError:
+        raise DevinApiError("DEVIN_API_BASE_URL must be an https:// URL with a valid host.") from None
+    if parsed.scheme != "https" or not hostname:
         raise DevinApiError("DEVIN_API_BASE_URL must be an https:// URL with a valid host.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise DevinApiError("DEVIN_API_BASE_URL must not contain credentials, query strings or fragments.")
