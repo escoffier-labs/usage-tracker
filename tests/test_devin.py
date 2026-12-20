@@ -282,6 +282,41 @@ def test_devin_limits_403_on_teams_plan_reports_unsupported(tmp_path):
     assert SECRET not in json.dumps(entry)
 
 
+def test_devin_limits_weekly_acu_fallback_on_self_serve_403(tmp_path):
+    page1 = load_fixture("devin-sessions-page1.json")  # 2.5 + 4.0 = 6.5 ACUs on 2026-11-17
+    page2 = load_fixture("devin-sessions-page2.json")  # 1.25 ACUs on 2026-11-18
+
+    def self_serve_get(url, headers):
+        if "/enterprise/consumption/" in url:
+            raise limits.LimitsError("The provider rejected the saved login (HTTP 403). Sign in again.", 403)
+        if "after=cursor-page-2" in url:
+            return page2
+        return page1
+
+    env = Env(
+        {"DEVIN_API_KEY": SECRET, "DEVIN_ORG_ID": ORG_ID, "DEVIN_WEEKLY_ACU_LIMIT": "50"},
+        str(tmp_path),
+    )
+    entry = limits.fetch_devin_limits(env, NOW_ISO, self_serve_get)
+    assert entry is not None
+    assert entry["plan"] == "Devin Cloud (configured weekly budget)"
+    assert len(entry["windows"]) == 1
+    win = entry["windows"][0]
+    assert win["id"] == "weekly_acu"
+    assert win["kind"] == "weekly"
+    assert win["label"] == "Weekly ACUs"
+    # 7.75 / 50 = 15.5%
+    assert win["usedPercent"] == pytest.approx(15.5)
+    assert win["windowDurationMins"] == 10080
+    # NOW_ISO is Wed 2026-11-18 -> resets next Monday 2026-11-23T00:00:00Z
+    assert win["resetsAt"] == "2026-11-23T00:00:00Z"
+    assert SECRET not in json.dumps(entry)
+
+    bad_weekly = Env({"DEVIN_API_KEY": SECRET, "DEVIN_ORG_ID": ORG_ID, "DEVIN_WEEKLY_ACU_LIMIT": "0"}, str(tmp_path))
+    err_entry = limits.fetch_devin_limits(bad_weekly, NOW_ISO, self_serve_get)
+    assert err_entry is not None and err_entry["unavailable"]["reason"] == "probeFailed"
+
+
 def test_devin_limits_unconfigured_returns_none(tmp_path):
     env = Env({}, str(tmp_path))
     assert limits.fetch_devin_limits(env, NOW_ISO, lambda u, h: pytest.fail("no HTTP expected")) is None

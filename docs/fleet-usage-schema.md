@@ -49,7 +49,8 @@ A consumer should check `schemaVersion === 2` and refuse anything else.
 ```
 
 Only `claude`, `codex`, `opencode` (the OpenCode Go plan quota, windows `go_rolling`, `go_weekly`
-and `go_monthly`), `antigravity` and `devin` (Enterprise cycle ACU limit, window `cycle_acu`) appear,
+and `go_monthly`), `antigravity` and `devin` (Enterprise cycle ACU limit `cycle_acu`, or optional
+self-serve weekly budget `weekly_acu` via `DEVIN_WEEKLY_ACU_LIMIT`) appear,
 and only when that machine has a saved login or credential for them. A provider whose
 latest read failed can carry its previous reading with `"stale": true` and an `error` message; its
 `checkedAt` is the time of that previous reading.

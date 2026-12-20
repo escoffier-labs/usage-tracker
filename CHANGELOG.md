@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- Optional Devin Cloud provider (`devin`) and Enterprise ACU cycle limits reader via Devin API v3 (`$DEVIN_API_KEY` or optional `$DEVIN_API_KEY_OP_REF`), with cursor pagination, response caching, optional `acus` bucket field, honest ACU/unpriced display in `index.html`, and hub-only fleet collection guidance.
+- Optional Devin Cloud provider (`devin`) and ACU limits reader via Devin API v3 (`$DEVIN_API_KEY` or optional `$DEVIN_API_KEY_OP_REF`, Enterprise `cycle_acu` and optional self-serve `$DEVIN_WEEKLY_ACU_LIMIT` weekly fallback), with cursor pagination, response caching, optional `acus` bucket field, honest ACU/unpriced display in `index.html`, and hub-only fleet collection guidance.
 - README screenshots of the Cost, Tokens, model detail and Limits views, and `scripts/demo_data.py`, which writes a seeded synthetic `data/usage.json` for regenerating them.
 - OpenCode Go limits (session, weekly and monthly quota), ported from T3 Code's OpenCode reader: the Go key OpenCode saved is sent only to `opencode.ai/zen/go/v1/usage`.
 - `GET /api/limits`: a small read-only snapshot of the cached limits with a per-provider `ok`, `stale` or `unavailable` status, for other local tools. It never contacts a provider.

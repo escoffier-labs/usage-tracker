@@ -33,7 +33,10 @@ from .model import finite_number, parse_timestamp_ms
 from .readers import Env
 from .readers.devin import (
     DevinApiError,
+    DevinConfig,
     auth_headers as devin_auth_headers,
+    fetch_sessions_pages as devin_fetch_sessions_pages,
+    parse_session_item as devin_parse_session_item,
     read_devin_config,
     validate_org_id,
 )
@@ -624,8 +627,58 @@ def devin_responses_to_limits(cycles_body, limits_body, daily_body, org_id: str,
     return _entry("devin", checked_at, windows, plan="Devin Enterprise")
 
 
+def _weekly_window_bounds(now_iso: str) -> Tuple[int, int]:
+    """Current UTC calendar week [Monday 00:00Z, next Monday 00:00Z) in epoch seconds."""
+    now_ms = parse_timestamp_ms(now_iso)
+    now_dt = dt.datetime.fromtimestamp((now_ms or 0) / 1000.0, tz=dt.timezone.utc)
+    week_start = (now_dt - dt.timedelta(days=now_dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    week_end = week_start + dt.timedelta(days=7)
+    return int(week_start.timestamp()), int(week_end.timestamp())
+
+
+def _devin_weekly_fallback(
+    config: DevinConfig,
+    org_id: str,
+    headers: Dict[str, str],
+    now_iso: str,
+    get: Callable,
+) -> dict:
+    """Compute a weekly ACU window from session ACUs against operator-configured DEVIN_WEEKLY_ACU_LIMIT."""
+    week_start_s, week_end_s = _weekly_window_bounds(now_iso)
+    week_start_ms = week_start_s * 1000
+    try:
+        items, _truncated = devin_fetch_sessions_pages(
+            config.base_url, org_id, headers, week_start_ms, get=get
+        )
+    except (LimitsError, DevinApiError) as error:
+        return unavailable("devin", now_iso, "probeFailed", str(error))
+
+    used = 0.0
+    seen_sessions = set()
+    for item in items:
+        parsed, _bad = devin_parse_session_item(item, config.acu_usd_rate)
+        if parsed is None:
+            continue
+        ts_ms, _model, session_key, acus, _od = parsed
+        if ts_ms < week_start_ms:
+            continue
+        if session_key:
+            if session_key in seen_sessions:
+                continue
+            seen_sessions.add(session_key)
+        used += acus
+
+    percent = _percent_from_amounts(used, config.weekly_acu_limit or 0.0)
+    if percent is None:
+        return unavailable("devin", now_iso, "probeFailed", "DEVIN_WEEKLY_ACU_LIMIT must be a positive number.")
+    windows = [
+        _window("weekly_acu", "weekly", "Weekly ACUs", percent, 7 * 24 * 60, _iso_from_epoch(week_end_s))
+    ]
+    return _entry("devin", now_iso, windows, plan="Devin Cloud (configured weekly budget)")
+
+
 def fetch_devin_limits(env: Env, now_iso: str, get: Callable = http_get_json) -> Optional[dict]:
-    """Read Devin Enterprise cycle ACU limits when DEVIN_API_KEY is configured."""
+    """Read Devin Enterprise cycle ACU limits, or fall back to DEVIN_WEEKLY_ACU_LIMIT on self-serve/Teams."""
     try:
         config = read_devin_config(env)
     except DevinApiError as error:
@@ -643,11 +696,17 @@ def fetch_devin_limits(env: Env, now_iso: str, get: Callable = http_get_json) ->
                 return unavailable("devin", now_iso, "probeFailed",
                                    "DEVIN_ORG_ID is required (GET /v3/self did not return an org_id).")
             org_id = validate_org_id(raw_org)
+    except (LimitsError, DevinApiError) as error:
+        return unavailable("devin", now_iso, "probeFailed", str(error))
+
+    try:
         cycles_body = get(f"{config.base_url}/v3/enterprise/consumption/cycles?first=20", headers)
         limits_body = get(f"{config.base_url}/v3/enterprise/consumption/acu-limits/devin?first=200", headers)
         now_ms = parse_timestamp_ms(now_iso)
         cycle = _pick_devin_cycle(cycles_body, (now_ms / 1000.0) if now_ms is not None else 0.0)
         if cycle is None:
+            if config.weekly_acu_limit is not None:
+                return _devin_weekly_fallback(config, org_id, headers, now_iso, get)
             return unavailable("devin", now_iso, "unsupported", "No active Devin billing cycle was reported.")
         daily_body = get(
             f"{config.base_url}/v3/organizations/{org_id}/consumption/daily"
@@ -656,15 +715,24 @@ def fetch_devin_limits(env: Env, now_iso: str, get: Callable = http_get_json) ->
         )
     except (LimitsError, DevinApiError) as error:
         if error.status == 403:
+            if config.weekly_acu_limit is not None:
+                return _devin_weekly_fallback(config, org_id, headers, now_iso, get)
             return unavailable(
                 "devin",
                 now_iso,
                 "unsupported",
                 "Devin API v3 ACU limits require an Enterprise plan with ViewAccountConsumption. "
-                "Teams and self-serve quota is in Devin Settings > Usage & limits.",
+                "On self-serve or Teams plans, set DEVIN_WEEKLY_ACU_LIMIT or check Devin Settings > Usage & limits.",
             )
         return unavailable("devin", now_iso, "probeFailed", str(error))
-    return devin_responses_to_limits(cycles_body, limits_body, daily_body, org_id, now_iso)
+    entry = devin_responses_to_limits(cycles_body, limits_body, daily_body, org_id, now_iso)
+    if (
+        config.weekly_acu_limit is not None
+        and not entry.get("windows")
+        and (entry.get("unavailable") or {}).get("reason") == "unsupported"
+    ):
+        return _devin_weekly_fallback(config, org_id, headers, now_iso, get)
+    return entry
 
 
 def fetch_limits(env: Env, now_iso: str, get: Callable = http_get_json) -> List[dict]:

@@ -71,6 +71,7 @@ class DevinConfig(NamedTuple):
     base_url: str
     acu_usd_rate: Optional[float]
     cache_max_age_minutes: float
+    weekly_acu_limit: Optional[float] = None
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -195,8 +196,9 @@ def read_devin_config(env: Env, *, run_op: Optional[Callable] = None) -> Optiona
     org_id = validate_org_id(raw_org) if raw_org else None
     base_url = validate_base_url(env.get("DEVIN_API_BASE_URL"))
     acu_usd_rate = _parse_optional_positive_float(env.get("DEVIN_ACU_USD_RATE"), "DEVIN_ACU_USD_RATE")
+    weekly_acu_limit = _parse_optional_positive_float(env.get("DEVIN_WEEKLY_ACU_LIMIT"), "DEVIN_WEEKLY_ACU_LIMIT")
     cache_max_age = _parse_cache_max_age(env.get("DEVIN_USAGE_CACHE_MAX_AGE_MINUTES"))
-    return DevinConfig(api_key, org_id, base_url, acu_usd_rate, cache_max_age)
+    return DevinConfig(api_key, org_id, base_url, acu_usd_rate, cache_max_age, weekly_acu_limit)
 
 
 def auth_headers(api_key: str) -> Dict[str, str]:
