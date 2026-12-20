@@ -44,7 +44,7 @@ def local_day_start_ms(day: str, to_local: Callable[[int], dt.datetime]) -> int:
 class _Bucket:
     __slots__ = (
         "uncached", "cached", "cache_write", "output", "reasoning", "cost", "savings",
-        "category", "premium", "records", "unpriced", "reported", "sessions",
+        "category", "premium", "records", "unpriced", "reported", "sessions", "acus",
     )
 
     def __init__(self):
@@ -57,6 +57,7 @@ class _Bucket:
         self.unpriced = 0
         self.reported = 0
         self.sessions: Set[int] = set()
+        self.acus = 0.0
 
 
 def _round(value: float) -> float:
@@ -135,6 +136,7 @@ class Aggregator:
                     for key, value in priced.category.items():
                         total[key] += value
             bucket.premium += priced.speed_premium
+            bucket.acus += rec.acus
             bucket.records += 1
             if priced.source == "unpriced":
                 bucket.unpriced += 1
@@ -155,7 +157,7 @@ class Aggregator:
     def _cost_source(bucket: _Bucket) -> str:
         if bucket.unpriced == bucket.records:
             return "unpriced"
-        if bucket.reported == bucket.records:
+        if bucket.reported + bucket.unpriced == bucket.records:
             return "providerReported"
         return "modelPriced"
 
@@ -168,7 +170,7 @@ class Aggregator:
             day, provider, model, speed = key
             head = {"day": day}
         category = bucket.category
-        return {
+        out = {
             **head,
             "provider": provider,
             "model": model,
@@ -187,6 +189,9 @@ class Aggregator:
             "unpricedRecords": bucket.unpriced,
             "sessionRefs": sorted(bucket.sessions),
         }
+        if bucket.acus > 0:
+            out["acus"] = _round(bucket.acus)
+        return out
 
     def finish(self) -> Tuple[List[dict], List[dict]]:
         daily = [self._export(k, b, False) for k, b in self.daily.items()]

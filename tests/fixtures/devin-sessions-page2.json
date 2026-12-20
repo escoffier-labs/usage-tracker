@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "session_id": "devin-synth003",
+      "org_id": "org-example123",
+      "created_at": 1794999600,
+      "updated_at": 1795003200,
+      "status": "running",
+      "status_detail": "working",
+      "origin": "slack",
+      "acus_consumed": 1.25
+    },
+    {
+      "session_id": "devin-synth004",
+      "org_id": "org-example123",
+      "created_at": 1795003200,
+      "updated_at": 1795003500,
+      "status": "new",
+      "acus_consumed": 0
+    }
+  ],
+  "end_cursor": null,
+  "has_next_page": false,
+  "total": 3
+}

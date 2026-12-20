@@ -254,3 +254,14 @@ def test_fleet_json_is_private_and_ignores_a_planted_temp_symlink(tmp_path):
     assert json.loads(out.read_text()) == {"ok": True}
     assert out.stat().st_mode & 0o777 == 0o600
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".fleet-usage.json.")]
+
+
+def test_machine_providers_option_validated_and_forwarded():
+    cmd, _ = cf.build_command(
+        {"machineId": "hub", "mode": "local", "providers": ["claude", "devin"]}, ROOT, 31, 10
+    )
+    assert cmd[-2:] == ["--providers", "claude,devin"]
+    with pytest.raises(ValueError, match="invalid provider"):
+        cf.validate_machine({"machineId": "hub", "mode": "local", "providers": ["devin;rm"]})
+    with pytest.raises(ValueError, match="non-empty list"):
+        cf.validate_machine({"machineId": "hub", "mode": "local", "providers": []})

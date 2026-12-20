@@ -350,7 +350,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="Days of history, 1-366 (default 90).")
     parser.add_argument("--timezone", help="IANA time zone for day buckets (default: this machine's).")
     parser.add_argument("--providers", help="Comma-separated subset of: " + ", ".join(PROVIDERS))
-    parser.add_argument("--no-limits", action="store_true", help="Skip the Claude, Codex and OpenCode Go limits requests.")
+    parser.add_argument("--no-limits", action="store_true",
+                        help="Skip the Claude, Codex, OpenCode Go, Antigravity and Devin Cloud limits requests.")
     parser.add_argument("--limits-max-age", type=float, default=0, metavar="MINUTES",
                         help="Reuse a limits result younger than this many minutes instead of asking "
                              "the providers again (default 0: always ask). The fleet collector uses this.")

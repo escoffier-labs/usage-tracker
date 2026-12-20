@@ -64,6 +64,7 @@ MACHINE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 ALIAS_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,252}")
 PYTHON_RE = re.compile(r"[A-Za-z0-9_./\\:-]+")
 TIMEZONE_RE = re.compile(r"[A-Za-z0-9_+/-]+")
+PROVIDER_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
 def validate_machine(machine):
@@ -78,6 +79,13 @@ def validate_machine(machine):
         value = machine.get(key)
         if value is not None and not pattern.fullmatch(str(value)):
             raise ValueError(f"{machine_id}: invalid {key} {str(value)!r}")
+    providers = machine.get("providers")
+    if providers is not None:
+        if not isinstance(providers, list) or not providers:
+            raise ValueError(f"{machine_id}: providers must be a non-empty list")
+        for provider in providers:
+            if not isinstance(provider, str) or not PROVIDER_RE.fullmatch(provider):
+                raise ValueError(f"{machine_id}: invalid provider {provider!r}")
 
 
 DEFAULT_LIMITS_MAX_AGE_MINUTES = 15
@@ -105,6 +113,8 @@ def exporter_args(machine, days):
         args.append("--no-limits")
     elif int(machine.get("limitsMaxAgeMinutes") or 0) > 0:
         args += ["--limits-max-age", str(int(machine["limitsMaxAgeMinutes"]))]
+    if machine.get("providers"):
+        args += ["--providers", ",".join(machine["providers"])]
     if machine.get("offline"):
         args.append("--offline")
     if machine.get("cache") is False:

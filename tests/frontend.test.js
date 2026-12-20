@@ -14,7 +14,7 @@ const match = html.match(/\/\/ BEGIN USAGE MODEL([\s\S]*?)\/\/ END USAGE MODEL/)
 assert.ok(match, 'index.html exposes the USAGE MODEL block');
 
 const names = [
-  'formatUsd', 'formatTokens', 'formatPercent', 'formatDayShort', 'enumerateDays', 'makeWindow', 'mergeUsage',
+  'formatUsd', 'formatTokens', 'formatAcus', 'formatPercent', 'formatDayShort', 'enumerateDays', 'makeWindow', 'mergeUsage',
   'applyOverride', 'parsePriceForm', 'remainingPercent', 'paceOf', 'paceRemainingPercent', 'formatResetsIn',
   'formatDuration', 'niceScale', 'curvePath', 'sourceMessages', 'isModelCostUnknown', 'cacheHitRate',
   'costPerMillionTokens', 'sortModelsByTokens', 'modelShare', 'costTypeSegments', 'formatHourShort',
@@ -111,6 +111,27 @@ is(m.paceOf({ usedPercent: 5 }, NOW), null, 'no pace without a reset time');
 is(m.remainingPercent({ usedPercent: 140 }), 0, 'clamped');
 const agyWindow = { id: 'shared-rolling', usedPercent: 0, windowDurationMins: 300 };
 is(m.PROVIDERS.antigravity.label, 'Antigravity', 'Antigravity provider label');
+is(m.PROVIDERS.devin.label, 'Devin Cloud', 'Devin Cloud provider label');
+is(m.formatAcus(1), '1 ACU', 'singular ACU');
+is(m.formatAcus(12.5), '12.5 ACUs', 'plural ACUs');
+const devinMerged = m.mergeUsage({
+  daily: [
+    Object.assign({}, base, { day: '2026-11-18', provider: 'devin', model: 'devin-normal', costUsd: 0, costSource: 'unpriced', unpricedRecords: 1, acus: 3.5, sessionRefs: [1, 2] }),
+    Object.assign({}, base, { day: '2026-11-18', provider: 'devin', model: 'devin-ultra', costUsd: 8.5, costSource: 'providerReported', unpricedRecords: 0, acus: 4.0, sessionRefs: [3] }),
+  ],
+  hourly: [],
+}, {
+  window: week,
+  overrides: {
+    'devin-normal': { inputCostPerMillionTokens: 5, outputCostPerMillionTokens: 15 },
+    'devin-ultra': { inputCostPerMillionTokens: 5, outputCostPerMillionTokens: 15 },
+  },
+});
+is(m.providersWithUsage(devinMerged.providers), ['devin'], 'Devin ACU-only usage appears in active providers');
+near(devinMerged.providers[0].acus, 7.5, 'Devin provider ACU total');
+near(devinMerged.providers[0].costUsd, 8.5, 'token overrides do not erase Devin reported costs');
+const devinNormal = devinMerged.models.find((x) => x.model === 'devin-normal');
+is(m.isModelCostUnknown(devinNormal), true, 'token overrides do not mark Devin unpriced ACUs as priced');
 is(m.remainingPercent(agyWindow), 100, 'untouched Antigravity quota remains full');
 is(m.formatResetsIn(agyWindow, NOW), null, 'untouched Antigravity quota has no reset countdown');
 
