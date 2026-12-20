@@ -324,6 +324,14 @@ def test_devin_limits_weekly_acu_fallback_on_self_serve_403(tmp_path):
     non_dict = limits.fetch_devin_limits(env, NOW_ISO, non_dict_sessions)
     assert non_dict is not None and non_dict["unavailable"]["reason"] == "probeFailed"
 
+    def truncated_sessions(url, headers):
+        if "/enterprise/consumption/" in url:
+            raise limits.LimitsError("forbidden", 403)
+        return {"items": page1["items"], "has_next_page": True, "end_cursor": "stuck"}
+
+    trunc = limits.fetch_devin_limits(env, NOW_ISO, truncated_sessions)
+    assert trunc is not None and trunc["unavailable"]["reason"] == "probeFailed"
+
 
 def test_devin_limits_unconfigured_returns_none(tmp_path):
     env = Env({}, str(tmp_path))

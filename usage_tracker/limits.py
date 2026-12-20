@@ -647,11 +647,18 @@ def _devin_weekly_fallback(
     week_start_s, week_end_s = _weekly_window_bounds(now_iso)
     week_start_ms = week_start_s * 1000
     try:
-        items, _truncated = devin_fetch_sessions_pages(
+        items, truncated = devin_fetch_sessions_pages(
             config.base_url, org_id, headers, week_start_ms, get=get
         )
     except (LimitsError, DevinApiError) as error:
         return unavailable("devin", now_iso, "probeFailed", str(error))
+    if truncated:
+        return unavailable(
+            "devin",
+            now_iso,
+            "probeFailed",
+            "Session list exceeded pagination cap for weekly ACU budget calculation.",
+        )
 
     used = 0.0
     seen_sessions = set()
