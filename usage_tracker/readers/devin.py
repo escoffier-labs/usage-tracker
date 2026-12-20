@@ -376,6 +376,8 @@ def fetch_sessions_pages(
         query = urllib.parse.urlencode(params)
         url = f"{base_url}/v3/organizations/{org_id}/sessions?{query}"
         body = get(url, headers)
+        if not isinstance(body, dict):
+            raise DevinApiError("Devin API returned an unexpected sessions payload.")
         page_items = body.get("items")
         if not isinstance(page_items, list):
             raise DevinApiError("Devin API returned an unexpected sessions payload.")

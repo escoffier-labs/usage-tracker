@@ -316,6 +316,14 @@ def test_devin_limits_weekly_acu_fallback_on_self_serve_403(tmp_path):
     err_entry = limits.fetch_devin_limits(bad_weekly, NOW_ISO, self_serve_get)
     assert err_entry is not None and err_entry["unavailable"]["reason"] == "probeFailed"
 
+    def non_dict_sessions(url, headers):
+        if "/enterprise/consumption/" in url:
+            raise limits.LimitsError("forbidden", 403)
+        return []
+
+    non_dict = limits.fetch_devin_limits(env, NOW_ISO, non_dict_sessions)
+    assert non_dict is not None and non_dict["unavailable"]["reason"] == "probeFailed"
+
 
 def test_devin_limits_unconfigured_returns_none(tmp_path):
     env = Env({}, str(tmp_path))
